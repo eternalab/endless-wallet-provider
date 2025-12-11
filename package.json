@@ -1,0 +1,56 @@
+{
+  "name": "@eternalab/endless-wallet-provider",
+  "version": "0.1.0",
+  "description": "React wallet provider for Endless blockchain",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "lint": "eslint src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "react-dom": ">=17.0.0",
+    "@endlesslab/endless-ts-sdk": "^1.0.5",
+    "@endlesslab/endless-web3-sdk": "^1.0.8"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@endlesslab/endless-ts-sdk": "^1.0.5",
+    "@endlesslab/endless-web3-sdk": "^1.0.8",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsup": "^8.3.5",
+    "typescript": "~5.8.3"
+  },
+  "keywords": [
+    "endless",
+    "blockchain",
+    "wallet",
+    "react",
+    "web3"
+  ],
+  "author": "eternalab",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eternalab/endless-wallet-provider"
+  }
+}
