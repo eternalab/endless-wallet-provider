@@ -1,4 +1,4 @@
-import type { WalletAdapter } from "./WalletAdapter";
+import type {WalletAdapter} from "./WalletAdapter";
 import {
     type AccountInfo,
     EndLessSDKEvent,
@@ -10,8 +10,8 @@ import {
     UserResponseStatus,
     type WalletAdapterConfig
 } from "../types";
-import { EndlessJsSdk } from "@endlesslab/endless-web3-sdk";
-import { AccountAddress, Network } from "@endlesslab/endless-ts-sdk";
+import {EndlessJsSdk} from "@endlesslab/endless-web3-sdk";
+import {AccountAddress, Network} from "@endlesslab/endless-ts-sdk";
 
 export const OFFICIAL_WALLET_NAME = "OfficialWallet";
 
@@ -21,7 +21,7 @@ export class OfficialWalletAdapter implements WalletAdapter {
 
     constructor(config?: WalletAdapterConfig) {
         this.sdk = new EndlessJsSdk({
-            network: config?.network ?? Network.TESTNET,
+            network: config?.network ?? Network.MAINNET,
             colorMode: config?.colorMode ?? 'light'
         });
     }
@@ -38,7 +38,7 @@ export class OfficialWalletAdapter implements WalletAdapter {
                 status: UserResponseStatus.APPROVED,
                 args: {
                     account: acc,
-                    address: resp.args.address,
+                    address: resp.args.authKey,
                     authKey: resp.args.authKey,
                 }
             };
@@ -48,6 +48,10 @@ export class OfficialWalletAdapter implements WalletAdapter {
 
     async disconnect(): Promise<void> {
         await this.sdk.disconnect();
+    }
+
+    openWallet() {
+        this.sdk.open();
     }
 
     async getAccount(): Promise<UserResponse<AccountInfo>> {

@@ -5,20 +5,28 @@ import {
     type EndlessSignMessageInput,
     type EndlessSignMessageOutput,
     type NetworkInfo,
-    type UserResponse
+    type UserResponse,
 } from "../types";
-import type { WalletAdapter } from "./WalletAdapter";
+import type {WalletAdapter} from "./WalletAdapter";
 
 // Define the Endless wallet interface (browser extension)
 interface EndlessWallet {
     connect(): Promise<UserResponse<AccountInfo>>;
+
     disconnect(): Promise<void>;
+
     isConnected(data: string): Promise<boolean>;
+
     getAccount(): Promise<UserResponse<AccountInfo>>;
+
     getNetwork(): Promise<UserResponse<NetworkInfo>>;
+
     signAndSubmitTransaction(data: EndlessSignAndSubmitTransaction): Promise<UserResponse<{ hash: string }>>;
+
     signMessage(data: EndlessSignMessageInput): Promise<EndlessSignMessageOutput>;
+
     on(event: EndLessSDKEvent, callback: Function): void;
+
     off(event: EndLessSDKEvent, callback: Function): void;
 }
 
@@ -56,6 +64,10 @@ export class HopWalletAdapter implements WalletAdapter {
             throw new Error('Hop wallet is not installed');
         }
         return await window.endless.getAccount();
+    }
+
+    openWallet() {
+        console.warn("not implement....")
     }
 
     async getNetwork(): Promise<UserResponse<NetworkInfo>> {

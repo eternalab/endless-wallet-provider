@@ -1,6 +1,6 @@
 {
   "name": "@eternalab/endless-wallet-provider",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "description": "React wallet provider for Endless blockchain",
   "type": "module",
   "main": "./dist/index.js",
@@ -52,5 +52,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/eternalab/endless-wallet-provider"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

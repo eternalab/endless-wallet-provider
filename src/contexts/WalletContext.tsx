@@ -1,8 +1,7 @@
 import { type ReactNode } from 'react';
-import React, { createContext, useCallback, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     type AccountInfo,
-    type CoinInfo,
     EndLessSDKEvent,
     type EndlessSignAndSubmitTransaction,
     type EndlessSignMessageInput,
@@ -27,12 +26,12 @@ export interface WalletContextType {
     isConnecting: boolean;
     account: AccountInfo | null;
     network: NetworkInfo | null;
-    userCoins: CoinInfo[] | null;
     error: string | null;
 
     // Actions
     connect: () => Promise<boolean>;
     disconnect: () => Promise<void>;
+    openWallet:() => void;
     signMessage: (message: string) => Promise<EndlessSignMessageOutput | null>;
     signAndSubmitTransaction: (transaction: EndlessSignAndSubmitTransaction) => Promise<UserResponse<{ hash: string }> | null>;
     selectWallet: (walletName: string) => Promise<void>;
@@ -94,9 +93,21 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
 }) => {
     const storageKey = getStorageKey(config?.storageKey);
 
+    // Use refs to always access the latest callback props (avoids stale closures)
+    const onAccountChangeRef = useRef(onAccountChange);
+    const onNetworkChangeRef = useRef(onNetworkChange);
+    const onConnectRef = useRef(onConnect);
+    const onDisconnectRef = useRef(onDisconnect);
+    const onErrorRef = useRef(onError);
+
+    onAccountChangeRef.current = onAccountChange;
+    onNetworkChangeRef.current = onNetworkChange;
+    onConnectRef.current = onConnect;
+    onDisconnectRef.current = onDisconnect;
+    onErrorRef.current = onError;
+
     const [isAvailable, setIsAvailable] = useState<boolean>(false);
     const [isConnected, setIsConnected] = useState<boolean>(false);
-    const [userCoins, setUserCoins] = useState<CoinInfo[] | null>(null);
     const [isConnecting, setIsConnecting] = useState<boolean>(false);
     const [account, setAccount] = useState<AccountInfo | null>(null);
     const [network, setNetwork] = useState<NetworkInfo | null>(null);
@@ -106,24 +117,25 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
 
     const handleError = useCallback((message: string) => {
         setError(message);
-        onError?.(message);
-    }, [onError]);
+        onErrorRef.current?.(message);
+    }, []);
 
     // Fetch account and network information
-    const fetchAccountAndNetwork = useCallback(async () => {
-        if (!walletAdapter) return;
+    const fetchAccountAndNetwork = useCallback(async (adapter?: WalletAdapter | null) => {
+        const currentAdapter = adapter ?? walletAdapter;
+        if (!currentAdapter) return;
         try {
             // Get network info
-            const networkResponse = await walletAdapter.getNetwork();
+            const networkResponse = await currentAdapter.getNetwork();
             if (networkResponse && networkResponse.status === UserResponseStatus.APPROVED) {
                 setNetwork(networkResponse.args);
-                onNetworkChange?.(networkResponse.args);
+                onNetworkChangeRef.current?.(networkResponse.args);
 
                 // Get account info
-                const accountResponse = await walletAdapter.getAccount();
+                const accountResponse = await currentAdapter.getAccount();
                 if (accountResponse && accountResponse.status === UserResponseStatus.APPROVED) {
                     setAccount(accountResponse.args);
-                    onAccountChange?.(accountResponse.args);
+                    onAccountChangeRef.current?.(accountResponse.args);
                     setIsConnected(true);
                 }
             }
@@ -131,9 +143,10 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             console.error('Error fetching account or network:', err);
             handleError('Failed to fetch account or network information');
         }
-    }, [walletAdapter, onNetworkChange, onAccountChange, handleError]);
+    }, [walletAdapter, handleError]);
 
-    // Initialize Adapter
+    // Initialize Adapter (mount-only — adapter is passed directly to avoid stale closures)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         const storedWallet = queryStoredWallet(storageKey);
         setSelectedWallet(storedWallet);
@@ -144,13 +157,13 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             const available = adapter.isAvailable();
             setIsAvailable(available);
             if (available && config?.autoConnect !== false) {
-                void fetchAccountAndNetwork();
+                void fetchAccountAndNetwork(adapter);
             } else if (storedWallet === HOP_WALLET_NAME) {
                 // Hop Wallet needs to wait for initialization
                 const handleWalletInitialized = () => {
                     setIsAvailable(true);
                     if (config?.autoConnect !== false) {
-                        void fetchAccountAndNetwork();
+                        void fetchAccountAndNetwork(adapter);
                     }
                 };
 
@@ -164,7 +177,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
                         clearInterval(checkInterval);
                         setIsAvailable(true);
                         if (config?.autoConnect !== false) {
-                            void fetchAccountAndNetwork();
+                            void fetchAccountAndNetwork(adapter);
                         }
                     } else if (retryCount >= maxRetries) {
                         clearInterval(checkInterval);
@@ -180,10 +193,10 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
     }, []);
 
     useEffect(() => {
-        if (isAvailable && config?.autoConnect !== false) {
-            fetchAccountAndNetwork();
+        if (isAvailable && config?.autoConnect !== false && walletAdapter) {
+            fetchAccountAndNetwork(walletAdapter);
         }
-    }, [isAvailable]);
+    }, [isAvailable, walletAdapter, config?.autoConnect]);
 
     // Connect to the wallet
     const connect = useCallback(async () => {
@@ -210,7 +223,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             if (response && response.status === UserResponseStatus.APPROVED) {
                 setIsConnected(true);
                 setAccount(response.args);
-                onConnect?.(response.args);
+                onConnectRef.current?.(response.args);
                 await fetchAccountAndNetwork();
                 return true;
             } else {
@@ -224,8 +237,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
         } finally {
             setIsConnecting(false);
         }
-    }, [walletAdapter, isAvailable, isConnected, fetchAccountAndNetwork, handleError, onConnect]);
-
+    }, [walletAdapter, isAvailable, isConnected, fetchAccountAndNetwork, handleError]);
     // Disconnect from the wallet
     const disconnect = useCallback(async () => {
         if (!walletAdapter || !isAvailable || !isConnected) return;
@@ -235,18 +247,25 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             setIsConnected(false);
             setAccount(null);
             setNetwork(null);
-            setUserCoins(null);
             setSelectedWallet(null);
             setWalletAdapter(null);
             clearStoredWallet(storageKey);
-            onAccountChange?.(null);
-            onNetworkChange?.(null);
-            onDisconnect?.();
+            onAccountChangeRef.current?.(null);
+            onNetworkChangeRef.current?.(null);
+            onDisconnectRef.current?.();
         } catch (err: any) {
             console.error('Disconnect failed:', err);
             handleError(err.message || 'Failed to disconnect from wallet');
         }
-    }, [walletAdapter, isAvailable, isConnected, storageKey, onAccountChange, onNetworkChange, onDisconnect, handleError]);
+    }, [walletAdapter, isAvailable, isConnected, storageKey, handleError]);
+
+    const openWallet = ()=>{
+        if (!walletAdapter) {
+            handleError('Wallet not initialized');
+            return;
+        }
+        walletAdapter.openWallet()
+    }
 
     // Sign a message
     const signMessage = useCallback(async (message: string) => {
@@ -312,7 +331,7 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             setIsAvailable(available);
 
             if (available && config?.autoConnect !== false) {
-                void fetchAccountAndNetwork();
+                void fetchAccountAndNetwork(adapter);
             }
         }
     }, [fetchAccountAndNetwork, storageKey, config?.autoConnect]);
@@ -323,22 +342,21 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
 
         const handleAccountChanged = (newAccount: AccountInfo) => {
             setAccount(newAccount);
-            onAccountChange?.(newAccount);
+            onAccountChangeRef.current?.(newAccount);
         };
 
         const handleNetworkChanged = (newNetwork: NetworkInfo) => {
             setNetwork(newNetwork);
-            onNetworkChange?.(newNetwork);
+            onNetworkChangeRef.current?.(newNetwork);
         };
 
         const handleDisconnect = () => {
             setIsConnected(false);
             setAccount(null);
             setNetwork(null);
-            setUserCoins(null);
-            onAccountChange?.(null);
-            onNetworkChange?.(null);
-            onDisconnect?.();
+            onAccountChangeRef.current?.(null);
+            onNetworkChangeRef.current?.(null);
+            onDisconnectRef.current?.();
         };
 
         // Register event listeners
@@ -352,27 +370,32 @@ export const WalletProvider: React.FC<WalletProviderProps> = ({
             walletAdapter.off?.(EndLessSDKEvent.NETWORK_CHANGE, handleNetworkChanged);
             walletAdapter.off?.(EndLessSDKEvent.DISCONNECT, handleDisconnect);
         };
-    }, [isAvailable, selectedWallet, walletAdapter, onAccountChange, onNetworkChange, onDisconnect]);
+    }, [isAvailable, selectedWallet, walletAdapter]);
 
     const getAdapter = useCallback(() => walletAdapter, [walletAdapter]);
 
-    const value: WalletContextType = {
+    const value: WalletContextType = useMemo(() => ({
         selectedWallet,
         isAvailable,
         isConnected,
         isConnecting,
         account,
         network,
-        userCoins,
         error,
         connect,
         disconnect,
+        openWallet,
         signMessage,
         signAndSubmitTransaction,
         selectWallet: selectWalletHandler,
         refreshAccount: fetchAccountAndNetwork,
         getAdapter,
-    };
+    }), [
+        selectedWallet, isAvailable, isConnected, isConnecting,
+        account, network, error,
+        connect, disconnect,openWallet, signMessage, signAndSubmitTransaction,
+        selectWalletHandler, fetchAccountAndNetwork, getAdapter,
+    ]);
 
     return (
         <WalletContext.Provider value={value}>
